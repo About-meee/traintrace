@@ -74,14 +74,14 @@ function validateDraft(value: unknown): string | null {
   return encoded;
 }
 
-function validateCustomExercises(value: unknown): string {
+function validateCustomExercises(value: unknown): void {
   if (!Array.isArray(value) || value.length > 500) {
     throw new HttpError(400, "INVALID_ARGUMENT", "customExercises must be an array of up to 500 items.");
   }
   const allowedParts = new Set(["chest", "back", "shoulders", "arms", "legs", "core", "cardio"]);
   const allowedTemplates = new Set(["weight", "body", "assisted", "time", "distance", "cardio"]);
   const ids = new Set<string>();
-  const items = value.map((candidate, index) => {
+  value.forEach((candidate, index) => {
     if (!isPlainObject(candidate)) {
       throw new HttpError(400, "INVALID_ARGUMENT", `customExercises[${index}] must be an object.`);
     }
@@ -114,13 +114,10 @@ function validateCustomExercises(value: unknown): string {
     ) {
       throw new HttpError(400, "INVALID_ARGUMENT", `customExercises[${index}] has invalid fields.`);
     }
-    return { id, part, name, en, template, icon, custom };
   });
-  const encoded = JSON.stringify(items);
-  if (new TextEncoder().encode(encoded).byteLength > 256 * 1024) {
+  if (new TextEncoder().encode(JSON.stringify(value)).byteLength > 256 * 1024) {
     throw new HttpError(413, "PAYLOAD_TOO_LARGE", "customExercises are too large.");
   }
-  return encoded;
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -148,7 +145,9 @@ export async function PUT(request: Request): Promise<Response> {
       throw new HttpError(400, "INVALID_ARGUMENT", "revision, draft, and customExercises are required.");
     }
     const draftJson = validateDraft(body.draft);
-    const customExercisesJson = validateCustomExercises(body.customExercises);
+    // Keep accepting and validating the legacy client payload, but custom
+    // exercises are temporary record data and must not enter the library.
+    validateCustomExercises(body.customExercises);
     const db = getDb();
     const now = new Date().toISOString();
     const currentRevision = body.revision as number;
@@ -175,7 +174,6 @@ export async function PUT(request: Request): Promise<Response> {
       UPDATE user_workspace
       SET revision = ${currentRevision + 1},
           draft_json = ${draftJson},
-          custom_exercises_json = ${customExercisesJson},
           updated_at = ${now}
       WHERE owner_user_id = ${identity.userId}
         AND revision = ${currentRevision}

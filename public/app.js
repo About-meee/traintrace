@@ -616,22 +616,23 @@ function renderExerciseSheet() {
     return;
   }
 
-  let items = allExercises().filter(exercise => exercise.part === part.id);
+  const presets = exercises.filter(exercise => exercise.part === part.id);
+  let items = presets;
   if (state.tab === 'recent') {
     const recentIds = [...state.records]
       .filter(record => record.part === part.id)
       .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))
       .map(record => record.exerciseId);
     const seen = new Set();
-    items = recentIds.map(id => items.find(item => item.id === id)).filter(item => {
+    items = recentIds.map(id => presets.find(item => item.id === id)).filter(item => {
       if (!item || seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
     });
-    if (!items.length) items = allExercises().filter(exercise => exercise.part === part.id);
+    if (!items.length) items = presets;
   }
   if (!items.length) {
-    list.innerHTML = '<p class="exercise-empty">这里还没有动作预设<br><small>可以添加一个自定义动作</small></p>';
+    list.innerHTML = '<p class="exercise-empty">这里还没有动作预设<br><small>也可以临时记录一个自定义动作</small></p>';
     return;
   }
   list.innerHTML = items.map((exercise, index) => `
@@ -1324,12 +1325,6 @@ function addCustomExercise(event) {
   const name = $('#custom-name').value.trim();
   const template = $('#custom-template').value;
   if (!name || !state.activePart || !templates[template]) return;
-  const custom = readCustomExercises();
-  const duplicate = custom.find(item => item.part === state.activePart.id && item.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-  if (duplicate) {
-    startExercise(duplicate);
-    return;
-  }
   const item = {
     id: `custom-${crypto.randomUUID()}`,
     part: state.activePart.id,
@@ -1339,9 +1334,8 @@ function addCustomExercise(event) {
     icon: state.activePart.icon || state.activePart.id,
     custom: true
   };
-  state.customExercises = [item, ...custom];
-  queueWorkspaceSave();
   startExercise(item);
+  $('#custom-form').reset();
 }
 
 function addBlankGroup() {
